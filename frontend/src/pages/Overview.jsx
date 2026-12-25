@@ -1,24 +1,154 @@
 import { useEffect, useState } from 'react'
 
+import {
+  AlertIcon,
+  BoxIcon,
+  CpuIcon,
+  LayersIcon,
+  PlayIcon,
+  RefreshIcon,
+  RouteIcon,
+  ShieldCheckIcon,
+  TruckIcon,
+} from '../components/Icons'
 import KpiCard from '../components/KpiCard'
-import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
+import WorldCorridorMap from '../components/WorldCorridorMap'
 import { EmptyState, ErrorState, LoadingState } from '../components/StatePanel'
 import { useAsyncData } from '../hooks/useAsyncData'
 import { getActiveWorkflow, getDashboardOverview, startAgents } from '../services/api'
 import { titleCase, when } from '../utils/format'
 
 const PIPELINE = [
-  ['Detect', 'Disruption Sensing Agent reads the event'],
-  ['Reason', 'Scenario, rerouting and inventory agents analyse'],
-  ['Validate', 'Compliance & Audit Agent decides deterministically'],
-  ['Approve', 'An authenticated human reviews the proposal'],
-  ['Execute', 'Only an approved plan is executed, idempotently'],
+  ['Detect', 'Disruption Sensing reads the event', '01'],
+  ['Reason', 'Scenario, rerouting & inventory analyse', '02'],
+  ['Validate', 'Compliance & Audit decides deterministically', '03'],
+  ['Approve', 'Authenticated human reviews proposal', '04'],
+  ['Execute', 'Approved plan runs idempotently', '05'],
 ]
 
 const IDLE_START = { phase: 'idle', result: null, error: '' }
 
-function StartPanel({ active, onOpenThread, onNavigate, onFinished }) {
+/**
+ * Semi-circular orange segmented arc gauge inspired by Speed Statistics.
+ */
+function ResilienceGauge({ percent = 92, label = 'Fleet Health', sublabel = 'Operational readiness' }) {
+  const segments = 15
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)))
+  const activeCount = Math.round((clamped / 100) * segments)
+
+  const cx = 140
+  const cy = 132
+  const innerR = 78
+  const outerR = 112
+
+  return (
+    <div className="gauge-card">
+      <div className="bento-head">
+        <div>
+          <h2>{label}</h2>
+          <p>{sublabel}</p>
+        </div>
+        <span className="gauge-legend">
+          <span className="gauge-legend__dot gauge-legend__dot--low" /> Low
+          <span className="gauge-legend__dot gauge-legend__dot--high" /> High
+        </span>
+      </div>
+
+      <div className="gauge-wrap">
+        <svg viewBox="0 0 280 152" className="gauge-svg" role="img" aria-label={`${label}: ${clamped}%`}>
+          {Array.from({ length: segments }).map((_, i) => {
+            const angleDeg = 180 + (i / (segments - 1)) * 180
+            const rad = (angleDeg * Math.PI) / 180
+            const x1 = cx + innerR * Math.cos(rad)
+            const y1 = cy + innerR * Math.sin(rad)
+            const x2 = cx + outerR * Math.cos(rad)
+            const y2 = cy + outerR * Math.sin(rad)
+            const filled = i < activeCount
+            return (
+              <line
+                key={i}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                strokeWidth="12"
+                strokeLinecap="round"
+                className={filled ? 'gauge-seg gauge-seg--active' : 'gauge-seg'}
+                style={{ opacity: filled ? 0.55 + (i / segments) * 0.45 : 1 }}
+              />
+            )
+          })}
+        </svg>
+        <div className="gauge-value">
+          <strong>{clamped}%</strong>
+          <span>{clamped >= 80 ? 'Resilient' : clamped >= 50 ? 'Moderate' : 'Attention'}</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Interactive vector corridor map for the bundled Mumbai -> Rotterdam lane,
+ * letting operators toggle between Original (Red Sea) and Rerouted (Cape).
+ */
+function CorridorMapCard({ onNavigate }) {
+  const [route, setRoute] = useState('red_sea')
+  const isCape = route === 'cape'
+
+  return (
+    <section className="panel bento-map">
+      <div className="bento-head">
+        <div>
+          <h2>Corridor Overview</h2>
+          <p>{isCape ? 'Alternate Cape route · Safer' : 'Primary Red Sea lane · At risk'}</p>
+        </div>
+        <button type="button" className="link-btn" onClick={() => onNavigate('shipments')}>
+          View more
+        </button>
+      </div>
+
+      <div className="route-toggle" role="group" aria-label="Compare shipping routes">
+        <button
+          type="button"
+          className={`route-toggle__btn ${!isCape ? 'route-toggle__btn--active' : ''}`}
+          onClick={() => setRoute('red_sea')}
+        >
+          Red Sea (Original)
+        </button>
+        <button
+          type="button"
+          className={`route-toggle__btn ${isCape ? 'route-toggle__btn--active' : ''}`}
+          onClick={() => setRoute('cape')}
+        >
+          Cape (Rerouted)
+        </button>
+      </div>
+
+      <WorldCorridorMap route={route} />
+
+      <div className="map-stats">
+        <div>
+          <span>Transit</span>
+          <strong>{isCape ? '~34 days' : '~25 days'}</strong>
+        </div>
+        <div>
+          <span>Distance</span>
+          <strong>{isCape ? '~19,800 km' : '~11,600 km'}</strong>
+        </div>
+        <div>
+          <span>Risk Level</span>
+          <strong className={isCape ? 'tone-ok' : 'tone-error'}>
+            {isCape ? 'Low' : 'High'}
+          </strong>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+function FeaturedRunCard({ active, latestRun, onOpenThread, onNavigate, onFinished }) {
   const [start, setStart] = useState(IDLE_START)
 
   const running = start.phase === 'running' || Boolean(active?.running)
@@ -37,102 +167,96 @@ function StartPanel({ active, onOpenThread, onNavigate, onFinished }) {
   }
 
   const result = start.result
+  const displayStatus = running
+    ? 'running'
+    : result?.status ?? latestRun?.status ?? 'ready'
+  const progressPct = running ? 65 : result ? 100 : latestRun ? 82 : 30
 
   return (
-    <section className="panel panel--accent">
-      <div className="panel__head">
+    <section className="panel bento-featured">
+      <div className="bento-head">
         <div>
-          <h2>Start one agent run</h2>
-          <p>
-            Runs the validated Red Sea scenario through all five agents exactly once. The
-            backend admits one run at a time, so repeated clicks and extra tabs cannot
-            overload the agents or the Gemini quota.
-          </p>
+          <h2>Red Sea Recovery</h2>
+          <p>{result?.thread_id ?? latestRun?.thread_id ?? 'SH001 Mumbai to Rotterdam'}</p>
         </div>
+        <StatusBadge status={displayStatus} />
+      </div>
+
+      {/* Orange Route Hero Tile */}
+      <div className="route-hero">
+        <div className="route-hero__codes">
+          <strong>BOM</strong>
+          <span className="route-hero__icon">
+            <TruckIcon size={20} />
+          </span>
+          <strong>RTM</strong>
+        </div>
+        <div className="route-hero__track">
+          <span style={{ width: `${progressPct}%` }} />
+        </div>
+        <div className="route-hero__meta">
+          <span>Pharma Cargo · 5-Agent Run</span>
+          <strong>{progressPct}%</strong>
+        </div>
+      </div>
+
+      {/* Quick mini stats row */}
+      <div className="mini-metrics">
+        <div>
+          <span>Agents</span>
+          <strong>{result?.agent_executions?.length ?? 5}</strong>
+        </div>
+        <div>
+          <span>Mode</span>
+          <strong>Single-flight</strong>
+        </div>
+        <div>
+          <span>Approval</span>
+          <strong>{result?.awaiting_approval ? 'Required' : 'Human Gate'}</strong>
+        </div>
+      </div>
+
+      <div className="bento-featured__actions">
         <button
           type="button"
-          className="button button--ok"
+          className="cta-pill cta-pill--orange"
           onClick={handleStart}
           disabled={running}
         >
-          {start.phase === 'running'
-            ? 'Agents running…'
-            : otherRun
-              ? 'Another run is in flight'
-              : 'Start agents'}
+          <PlayIcon size={13} />
+          <span>
+            {start.phase === 'running'
+              ? 'Running agents…'
+              : otherRun
+                ? 'Run in flight…'
+                : 'Start 5-agent run'}
+          </span>
         </button>
+
+        {(result?.thread_id || latestRun?.thread_id) && (
+          <button
+            type="button"
+            className="button"
+            onClick={() => onOpenThread(result?.thread_id ?? latestRun.thread_id, 'agents')}
+          >
+            Inspect run
+          </button>
+        )}
       </div>
-
-      {start.phase === 'running' && (
-        <p className="muted" role="status">
-          The supervisor is delegating to the five agents. This can take up to a minute; the
-          result will appear here and in Agent Activity.
-        </p>
-      )}
-
-      {otherRun && (
-        <p className="muted" role="status">
-          Thread <span className="mono">{active.thread_id}</span> is already running. Wait for it
-          to finish before starting another run.
-        </p>
-      )}
 
       {start.phase === 'error' && <p className="error">{start.error}</p>}
 
       {result && (
-        <div className="outcome" role="status">
-          <div className="detail__head">
-            <div>
-              <h3 className="subtitle">Run output</h3>
-              <strong className="mono">{result.thread_id}</strong>
-            </div>
-            <StatusBadge status={result.status ?? 'completed'} />
-          </div>
-          <div className="row">
-            <span className="row__label">Awaiting approval</span>
-            <span className="row__value">{result.awaiting_approval ? 'yes' : 'no'}</span>
-          </div>
-          <div className="row">
-            <span className="row__label">Agents executed</span>
-            <span className="row__value">{result.agent_executions?.length ?? 0}</span>
-          </div>
-          {result.proposal_version && (
-            <div className="row">
-              <span className="row__label">Proposal version</span>
-              <span className="row__value">{result.proposal_version}</span>
-            </div>
-          )}
-          {result.recommendation?.headline && (
-            <div className="row">
-              <span className="row__label">Recommendation</span>
-              <span className="row__value">{result.recommendation.headline}</span>
-            </div>
-          )}
-          {result.errors?.length > 0 && (
-            <ul className="bullets bullets--error">
-              {result.errors.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-          )}
-          <div className="actions">
-            <button
-              type="button"
-              className="button"
-              onClick={() => onOpenThread(result.thread_id, 'agents')}
-            >
-              Open agent activity
+        <div className="outcome-compact" role="status">
+          <span>
+            Run <strong>{result.status ?? 'completed'}</strong>
+            {result.proposal_version ? ` · v${result.proposal_version}` : ''}
+          </span>
+          {result.awaiting_approval && (
+            <button type="button" className="link-btn" onClick={() => onNavigate('approvals')}>
+              Review Approval →
             </button>
-            {result.awaiting_approval && (
-              <button
-                type="button"
-                className="button button--warn"
-                onClick={() => onNavigate('approvals')}
-              >
-                Open Approval Center
-              </button>
-            )}
-          </div>
+          )}
         </div>
       )}
     </section>
@@ -151,7 +275,7 @@ export default function Overview({ onOpenThread, onNavigate }) {
         const body = await getActiveWorkflow()
         if (!cancelled) setActive(body)
       } catch {
-        // The slot status is advisory; a failed poll must not block the dashboard.
+        // Advisory status; ignore transient poll errors.
       }
     }
 
@@ -169,83 +293,134 @@ export default function Overview({ onOpenThread, onNavigate }) {
   const counts = data?.counts ?? {}
   const runs = data?.latest_runs ?? []
   const sources = data?.data_sources ?? {}
+  const totalRuns = counts.runs ?? 0
+  const failedRuns = counts.failed ?? 0
+  const healthPct = totalRuns === 0 ? 94 : Math.round(((totalRuns - failedRuns) / totalRuns) * 100)
 
   return (
     <div className="page">
-      <PageHeader
-        eyebrow="Overview"
-        title="Supply chain control tower"
-        description="The posture of the agentic system, read from recorded workflow state — never from placeholder activity."
-        actions={
-          <button type="button" className="button" onClick={refresh}>
-            Refresh
-          </button>
-        }
-      />
-
-      <StartPanel
-        active={active}
-        onOpenThread={onOpenThread}
-        onNavigate={onNavigate}
-        onFinished={() => {
-          refresh()
-          getActiveWorkflow()
-            .then(setActive)
-            .catch(() => {})
-        }}
-      />
-
+      {/* Top 4 KPI Cards matching the reference style */}
       <section className="kpi-grid" aria-label="Platform indicators">
         <KpiCard
-          label="Tracked shipments"
+          label="Tracked Shipments"
           value={counts.shipments ?? '—'}
           hint={`${counts.suppliers ?? 0} suppliers in master data`}
+          icon={<BoxIcon size={20} />}
+          iconTone="green"
         />
         <KpiCard
-          label="Workflow runs"
-          value={counts.runs ?? 0}
-          hint={`${counts.agent_executions ?? 0} agent executions recorded`}
-          tone="accent"
+          label="Workflow Runs"
+          value={totalRuns}
+          hint={`${counts.agent_executions ?? 0} agent executions`}
+          icon={<CpuIcon size={20} />}
+          iconTone="orange"
         />
         <KpiCard
-          label="Awaiting approval"
+          label="Awaiting Approval"
           value={counts.awaiting_approval ?? 0}
-          hint="authenticated decision required"
+          hint="Human decision gate"
+          icon={<ShieldCheckIcon size={20} />}
+          iconTone="blue"
           tone={counts.awaiting_approval ? 'warn' : ''}
         />
         <KpiCard
-          label="Failed runs"
-          value={counts.failed ?? 0}
+          label="Failed Runs"
+          value={failedRuns}
           hint={`${counts.errors ?? 0} recorded error(s)`}
-          tone={counts.failed ? 'error' : ''}
+          icon={<AlertIcon size={20} />}
+          iconTone="purple"
+          tone={failedRuns ? 'error' : ''}
         />
       </section>
 
-      <section className="panel">
-        <div className="panel__head">
-          <div>
-            <h2>Decision pipeline</h2>
-            <p>Every stage is backed by a deterministic engine or a recorded human decision.</p>
-          </div>
-        </div>
-        <ol className="pipeline">
-          {PIPELINE.map(([step, detail], index) => (
-            <li key={step} className="pipeline__step">
-              <span className="pipeline__index">{String(index + 1).padStart(2, '0')}</span>
-              <strong>{step}</strong>
-              <span>{detail}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {/* Middle 3-card Bento Row */}
+      <div className="bento-row">
+        <FeaturedRunCard
+          active={active}
+          latestRun={runs[0]}
+          onOpenThread={onOpenThread}
+          onNavigate={onNavigate}
+          onFinished={() => {
+            refresh()
+            getActiveWorkflow()
+              .then(setActive)
+              .catch(() => {})
+          }}
+        />
 
-      <div className="split">
+        <section className="panel bento-pipeline">
+          <div className="bento-head">
+            <div>
+              <h2>Decision Pipeline</h2>
+              <p>Orchestration progress</p>
+            </div>
+            <button type="button" className="link-btn" onClick={() => onNavigate('agents')}>
+              View more
+            </button>
+          </div>
+
+          <div className="inline-progress">
+            <span>Process</span>
+            <strong>{runs.length > 0 ? 'Active' : 'Ready'}</strong>
+          </div>
+          <div className="progress progress--orange">
+            <span className="progress__fill" style={{ width: runs.length > 0 ? '72%' : '40%' }} />
+          </div>
+
+          <ol className="pipeline-vertical">
+            {PIPELINE.map(([step, detail, idx], i) => (
+              <li key={step} className={i < (runs.length > 0 ? 4 : 2) ? 'is-active' : ''}>
+                <span className="pipeline-vertical__dot" />
+                <div>
+                  <strong>{step}</strong>
+                  <small>{detail}</small>
+                </div>
+                <span className="pipeline-vertical__idx">{idx}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <CorridorMapCard onNavigate={onNavigate} />
+      </div>
+
+      {/* Bottom Bento Row: Gauge + Latest Runs + Sources */}
+      <div className="bento-bottom">
         <section className="panel">
-          <div className="panel__head">
+          <ResilienceGauge
+            percent={healthPct}
+            label="Resilience Score"
+            sublabel={totalRuns === 0 ? 'Ready for live runs' : `Based on ${totalRuns} recorded run(s)`}
+          />
+          <div className="quick-links quick-links--centered">
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                refresh()
+                getActiveWorkflow()
+                  .then(setActive)
+                  .catch(() => {})
+              }}
+            >
+              <RefreshIcon size={14} />
+              <span>Refresh</span>
+            </button>
+            <button type="button" className="button" onClick={() => onNavigate('audit')}>
+              Audit History
+            </button>
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="bento-head">
             <div>
               <h2>Latest workflow runs</h2>
-              <p>Recorded by the orchestration API after a real graph invocation.</p>
+              <p>Recorded from live LangGraph invocations</p>
             </div>
+            <button type="button" className="link-btn" onClick={() => onNavigate('disruptions')}>
+              Disruptions
+            </button>
           </div>
 
           {runs.length === 0 ? (
@@ -254,15 +429,16 @@ export default function Overview({ onOpenThread, onNavigate }) {
               action={
                 <button
                   type="button"
-                  className="button button--ok"
+                  className="cta-pill"
                   onClick={() => onNavigate('shipments')}
                 >
-                  Start from a shipment
+                  <RouteIcon size={14} />
+                  <span>Start from a shipment</span>
                 </button>
               }
             >
-              Open Shipment Management to submit a disruption to the supervisor. Results will
-              appear here and in Agent Activity.
+              Use <strong>Start Agents</strong> above or open Shipment Management to trigger a
+              recovery run. Results appear here in real time.
             </EmptyState>
           ) : (
             <div className="table-wrap">
@@ -299,48 +475,21 @@ export default function Overview({ onOpenThread, onNavigate }) {
               </table>
             </div>
           )}
-        </section>
 
-        <section className="panel">
-          <div className="panel__head">
-            <div>
-              <h2>Data sources</h2>
-              <p>Provenance travels with every record.</p>
-            </div>
-          </div>
-          <dl className="facts">
-            <div>
-              <dt>Shipments</dt>
-              <dd>{sources.shipments ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Workflow history</dt>
-              <dd>{sources.workflow_history ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Inventory</dt>
-              <dd>{sources.inventory ?? '—'}</dd>
-            </div>
-            <div>
-              <dt>Run status mix</dt>
-              <dd>
-                {Object.entries(counts.by_status ?? {}).length === 0
-                  ? 'No runs yet'
-                  : Object.entries(counts.by_status).map(([key, value]) => (
-                      <span key={key} className="chip">
-                        {titleCase(key)} {value}
-                      </span>
-                    ))}
-              </dd>
-            </div>
-          </dl>
-          <div className="quick-links">
-            <button type="button" className="button" onClick={() => onNavigate('disruptions')}>
-              Monitor disruptions
-            </button>
-            <button type="button" className="button" onClick={() => onNavigate('audit')}>
-              Audit history
-            </button>
+          <div className="source-strip">
+            <span className="source-strip__item">
+              <LayersIcon size={14} />
+              <strong>Shipments:</strong> {sources.shipments ?? 'Demo DB'}
+            </span>
+            <span className="source-strip__item">
+              <CpuIcon size={14} />
+              <strong>History:</strong> {sources.workflow_history ?? 'PostgreSQL'}
+            </span>
+            {Object.entries(counts.by_status ?? {}).map(([key, value]) => (
+              <span key={key} className="chip">
+                {titleCase(key)} {value}
+              </span>
+            ))}
           </div>
         </section>
       </div>

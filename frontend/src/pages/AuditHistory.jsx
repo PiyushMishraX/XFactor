@@ -1,11 +1,13 @@
 import { useState } from 'react'
 
+import { DownloadIcon } from '../components/Icons'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { EmptyState, ErrorState, LoadingState } from '../components/StatePanel'
 import { AGENT_LABELS } from '../constants/domain'
 import { useAsyncData } from '../hooks/useAsyncData'
 import { getWorkflowRun, getWorkflowRuns } from '../services/api'
+import { exportDecisionJson, openDecisionBriefPrint } from '../utils/exportBrief'
 import { money, percent, titleCase, when } from '../utils/format'
 
 function FindingList({ items, tone }) {
@@ -369,6 +371,38 @@ export default function AuditHistory({ activeThread, onSelectThread, onOpenThrea
                     onClick={() => onOpenThread(thread, 'agents')}
                   >
                     Inspect agent activity
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--ok"
+                    onClick={() =>
+                      openDecisionBriefPrint({
+                        title: detail.headline || 'Audit Decision Brief',
+                        threadId: detail.thread_id,
+                        status: detail.status,
+                        eventId: detail.event_id,
+                        summary: detail.summary,
+                        totalCostUsd: budget.estimated_cost_usd ?? state.proposal?.total_cost_usd,
+                        riskScore: state.disruption_assessment?.risk_score,
+                        approvalLevel: approvalPolicy.required_level || approvalPolicy.level,
+                        proposalVersion: state.proposal_version,
+                        actions: state.proposal?.actions ?? [],
+                        findings: [
+                          ...(audit.violations ?? []).map((f) => ({ ...f, status: 'Violation' })),
+                          ...(audit.warnings ?? []).map((f) => ({ ...f, status: 'Warning' })),
+                        ],
+                      })
+                    }
+                  >
+                    <DownloadIcon size={14} />
+                    <span>Export Brief (PDF)</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => exportDecisionJson(`xfactor-audit-${detail.thread_id}`, detail)}
+                  >
+                    Export JSON
                   </button>
                 </div>
               </>

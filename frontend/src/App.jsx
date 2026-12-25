@@ -40,7 +40,13 @@ export default function App() {
   }
 
   return (
-    <AppLayout pages={PAGES} page={page} onNavigate={setPage} health={health}>
+    <AppLayout
+      pages={PAGES}
+      page={page}
+      onNavigate={setPage}
+      onOpenThread={openThread}
+      health={health}
+    >
       {page === 'overview' && <Overview {...shared} />}
       {page === 'disruptions' && <DisruptionMonitoring {...shared} />}
       {page === 'agents' && <AgentActivity {...shared} />}

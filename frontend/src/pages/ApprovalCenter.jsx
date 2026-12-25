@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 
+import { DownloadIcon } from '../components/Icons'
 import PageHeader from '../components/PageHeader'
 import StatusBadge from '../components/StatusBadge'
 import { EmptyState } from '../components/StatePanel'
 import { AGENTS, AGENT_LABELS } from '../constants/domain'
+import { exportDecisionJson, openDecisionBriefPrint } from '../utils/exportBrief'
 import {
   decideApproval,
   getApprovalExecution,
@@ -288,7 +290,38 @@ export default function ApprovalCenter() {
                   <h2>{proposal.headline}</h2>
                   <p>{proposal.summary}</p>
                 </div>
-                <StatusBadge status={selected.status} />
+                <div className="actions actions--flush">
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() =>
+                      openDecisionBriefPrint({
+                        title: proposal.headline || 'Approval Decision Brief',
+                        threadId: selected.thread_id,
+                        status: selected.status,
+                        eventId: runContext.data?.event_id || '—',
+                        summary: proposal.summary,
+                        totalCostUsd: proposal.total_cost_usd,
+                        riskScore: proposal.risk_score,
+                        approvalLevel: selected.approval_level,
+                        proposalVersion: selected.proposal_version,
+                        actions: proposal.actions ?? [],
+                        notes: comment,
+                      })
+                    }
+                  >
+                    <DownloadIcon size={14} />
+                    <span>Export Brief</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => exportDecisionJson(`xfactor-approval-${selected.thread_id}`, selected)}
+                  >
+                    JSON
+                  </button>
+                  <StatusBadge status={selected.status} />
+                </div>
               </div>
 
               <h3 className="subtitle">Proposed action</h3>
