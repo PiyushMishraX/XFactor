@@ -9,7 +9,7 @@ actions, and then executes authorised operations.
 
 **Detect → Reason → Simulate → Approve → Execute**
 
----
+
 
 ## Architecture
 
