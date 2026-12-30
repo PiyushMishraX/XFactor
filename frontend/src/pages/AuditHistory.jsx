@@ -63,19 +63,25 @@ export default function AuditHistory({ activeThread, onSelectThread, onOpenThrea
         description="The audit trail is the executed call graph plus the deterministic verdicts. Nothing here is reconstructed from a conversation."
         actions={
           <div className="actions actions--flush">
-            <select
-              className="input input--compact"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              aria-label="Filter runs by status"
-            >
-              <option value="">All statuses</option>
+            <div className="filter-pills" role="group" aria-label="Filter runs by status">
+              <button
+                type="button"
+                className={`filter-pill ${statusFilter === '' ? 'filter-pill--active' : ''}`}
+                onClick={() => setStatusFilter('')}
+              >
+                All
+              </button>
               {statuses.map((value) => (
-                <option key={value} value={value}>
+                <button
+                  key={value}
+                  type="button"
+                  className={`filter-pill ${statusFilter === value ? 'filter-pill--active' : ''}`}
+                  onClick={() => setStatusFilter(value)}
+                >
                   {titleCase(value)}
-                </option>
+                </button>
               ))}
-            </select>
+            </div>
             <button type="button" className="button" onClick={runsState.refresh}>
               Refresh
             </button>

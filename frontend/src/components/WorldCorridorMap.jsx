@@ -32,8 +32,7 @@ const CAPE_ROUTE = [
   [51.92, 4.48],   // Rotterdam (RTM)
 ]
 
-const LIGHT_TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 
 function makePin(color, label) {
   return L.divIcon({
@@ -90,9 +89,8 @@ export default function WorldCorridorMap({ route = 'red_sea' }) {
       attributionControl: true,
     })
 
-    const tiles = L.tileLayer(theme === 'dark' ? DARK_TILES : LIGHT_TILES, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
+    const tiles = L.tileLayer(OSM_TILES, {
+      attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map)
 
@@ -112,19 +110,7 @@ export default function WorldCorridorMap({ route = 'red_sea' }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Swap basemap tiles smoothly when theme toggles
-  useEffect(() => {
-    if (!mapRef.current) return
-    if (tileRef.current) {
-      mapRef.current.removeLayer(tileRef.current)
-    }
-    tileRef.current = L.tileLayer(theme === 'dark' ? DARK_TILES : LIGHT_TILES, {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19,
-    }).addTo(mapRef.current)
-    tileRef.current.bringToBack()
-  }, [theme])
+  // Dark mode uses a crisp CSS filter on OpenStreetMap tiles (no API key required)
 
   // Draw active and alternate maritime routes + port markers
   useEffect(() => {
@@ -197,7 +183,7 @@ export default function WorldCorridorMap({ route = 'red_sea' }) {
   }, [route, theme])
 
   return (
-    <div className="leaflet-shell">
+    <div className={`leaflet-shell ${theme === 'dark' ? 'xf-map-dark' : ''}`}>
       <div ref={containerRef} className="leaflet-map" aria-label="Interactive shipping corridor world map" />
       <span className="map-badge">Live World Map · Demo Route</span>
     </div>

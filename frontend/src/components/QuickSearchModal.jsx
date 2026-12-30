@@ -13,6 +13,7 @@ export default function QuickSearchModal({ open, onClose, pages, onNavigate, onO
   const [shipments, setShipments] = useState([])
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
   const inputRef = useRef(null)
 
   useEffect(() => {
@@ -47,15 +48,6 @@ export default function QuickSearchModal({ open, onClose, pages, onNavigate, onO
       clearTimeout(timer)
     }
   }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    function onKey(e) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
 
   const q = query.trim().toLowerCase()
 
@@ -93,6 +85,47 @@ export default function QuickSearchModal({ open, onClose, pages, onNavigate, onO
     [shipments, q],
   )
 
+  const flatResults = useMemo(() => {
+    const items = []
+    matchedPages.slice(0, q ? 8 : 4).forEach((item) => {
+      items.push({ type: 'page', id: `page-${item.id}`, run: () => onNavigate(item.id) })
+    })
+    matchedRuns.forEach((run) => {
+      items.push({
+        type: 'run',
+        id: `run-${run.thread_id}`,
+        run: () => onOpenThread?.(run.thread_id, 'agents'),
+      })
+    })
+    matchedShipments.forEach((s) => {
+      items.push({ type: 'shipment', id: `ship-${s.shipment_id}`, run: () => onNavigate('shipments') })
+    })
+    return items
+  }, [matchedPages, matchedRuns, matchedShipments, q, onNavigate, onOpenThread])
+
+  const safeIndex = flatResults.length > 0 ? Math.min(activeIndex, flatResults.length - 1) : 0
+
+  useEffect(() => {
+    if (!open) return
+    function onKey(e) {
+      if (e.key === 'Escape') {
+        onClose()
+      } else if (e.key === 'ArrowDown' && flatResults.length > 0) {
+        e.preventDefault()
+        setActiveIndex((prev) => (prev + 1) % flatResults.length)
+      } else if (e.key === 'ArrowUp' && flatResults.length > 0) {
+        e.preventDefault()
+        setActiveIndex((prev) => (prev - 1 + flatResults.length) % flatResults.length)
+      } else if (e.key === 'Enter' && flatResults[safeIndex]) {
+        e.preventDefault()
+        flatResults[safeIndex].run()
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose, flatResults, safeIndex])
+
   if (!open) return null
 
   const empty =
@@ -115,7 +148,10 @@ export default function QuickSearchModal({ open, onClose, pages, onNavigate, onO
             className="search-modal__input"
             placeholder="Search pages, shipment IDs (SH001), or workflow threads…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setActiveIndex(0)
+            }}
           />
           <button
             type="button"
@@ -214,10 +250,7 @@ export default function QuickSearchModal({ open, onClose, pages, onNavigate, onO
 
         <div className="search-modal__footer">
           <span>
-            <kbd>Esc</kbd> to close
-          </span>
-          <span>
-            <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> anytime
+            <kbd>↑↓</kbd> navigate · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close
           </span>
         </div>
       </div>

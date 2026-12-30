@@ -13,6 +13,7 @@ import {
 } from '../components/Icons'
 import KpiCard from '../components/KpiCard'
 import StatusBadge from '../components/StatusBadge'
+import { useToast } from '../components/Toast'
 import WorldCorridorMap from '../components/WorldCorridorMap'
 import { EmptyState, ErrorState, LoadingState } from '../components/StatePanel'
 import { useAsyncData } from '../hooks/useAsyncData'
@@ -247,10 +248,16 @@ function FeaturedRunCard({ active, latestRun, onOpenThread, onNavigate, onFinish
       {start.phase === 'error' && <p className="error">{start.error}</p>}
 
       {result && (
-        <div className="outcome-compact" role="status">
+        <div
+          className={`outcome-compact ${result.status === 'failed' ? 'outcome-compact--error' : ''}`}
+          role="status"
+        >
           <span>
             Run <strong>{result.status ?? 'completed'}</strong>
             {result.proposal_version ? ` · v${result.proposal_version}` : ''}
+            {result.status === 'failed' && result.errors?.length > 0
+              ? ' — check Agent Activity for API error'
+              : ''}
           </span>
           {result.awaiting_approval && (
             <button type="button" className="link-btn" onClick={() => onNavigate('approvals')}>
@@ -266,6 +273,15 @@ function FeaturedRunCard({ active, latestRun, onOpenThread, onNavigate, onFinish
 export default function Overview({ onOpenThread, onNavigate }) {
   const { status, data, error, refresh } = useAsyncData(getDashboardOverview)
   const [active, setActive] = useState(null)
+  const { showToast } = useToast()
+
+  function copyId(event, id) {
+    event.stopPropagation()
+    navigator.clipboard?.writeText(id).then(
+      () => showToast(`Copied ${id}`, 'ok', 2000),
+      () => showToast('Copy failed — select text manually', 'warn', 2400),
+    )
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -401,6 +417,7 @@ export default function Overview({ onOpenThread, onNavigate }) {
                 getActiveWorkflow()
                   .then(setActive)
                   .catch(() => {})
+                showToast('Overview metrics refreshed', 'ok', 2000)
               }}
             >
               <RefreshIcon size={14} />
@@ -459,7 +476,16 @@ export default function Overview({ onOpenThread, onNavigate }) {
                       className="table__row--clickable"
                       onClick={() => onOpenThread(run.thread_id, 'agents')}
                     >
-                      <td className="mono">{run.thread_id}</td>
+                      <td className="mono">
+                        <button
+                          type="button"
+                          className="copy-id"
+                          title="Copy thread ID"
+                          onClick={(e) => copyId(e, run.thread_id)}
+                        >
+                          {run.thread_id}
+                        </button>
+                      </td>
                       <td>
                         <strong>{run.headline || run.disruption_type || '—'}</strong>
                         <span className="muted block">{run.event_id}</span>
