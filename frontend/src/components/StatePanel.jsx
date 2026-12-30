@@ -1,8 +1,19 @@
 export function LoadingState({ label = 'Loading recorded data…' }) {
   return (
-    <div className="state-panel" role="status">
-      <span className="spinner" aria-hidden="true" />
-      <span>{label}</span>
+    <div className="skeleton-page" role="status" aria-label={label}>
+      <div className="skeleton-kpis">
+        <div className="skeleton-card skeleton-shimmer" />
+        <div className="skeleton-card skeleton-shimmer" />
+        <div className="skeleton-card skeleton-shimmer" />
+        <div className="skeleton-card skeleton-shimmer" />
+      </div>
+      <div className="skeleton-panel skeleton-shimmer" />
+      <div className="skeleton-rows">
+        <div className="skeleton-line skeleton-shimmer" />
+        <div className="skeleton-line skeleton-line--short skeleton-shimmer" />
+        <div className="skeleton-line skeleton-shimmer" />
+      </div>
+      <span className="sr-only">{label}</span>
     </div>
   )
 }
