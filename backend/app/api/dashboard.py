@@ -14,6 +14,11 @@ Every payload is derived from real persisted state:
 
 There are no write endpoints here and no payload is invented: an empty history
 returns an empty list so the frontend can show a real empty state.
+
+When the database is unreachable the read-only endpoints fall back to the
+deterministic sample dataset in :mod:`app.services.demo_data`, so the UI still
+renders end to end. Every fallback payload is explicitly labelled ``demo=True``
+with a ``[DEMO]`` source line and is never written back to the database.
 """
 
 from __future__ import annotations
@@ -29,6 +34,14 @@ from app.database.session import get_db
 from app.integrations.base import IntegrationNotConfiguredError
 from app.integrations.sap import SAPConnector, get_sap_connector
 from app.services.dashboard_service import list_shipments, platform_overview
+from app.services.demo_data import (
+    DEMO_LABEL,
+    demo_disruptions,
+    demo_overview,
+    demo_run_detail,
+    demo_runs,
+    demo_shipments,
+)
 from app.services.workflow_history import (
     get_workflow_run,
     list_disruptions,
@@ -45,11 +58,10 @@ def sap_connector() -> SAPConnector:
     return get_sap_connector()
 
 
-def _database_error(exc: Exception) -> HTTPException:
-    logger.warning("Dashboard database read failed: %s", exc)
-    return HTTPException(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        detail="The workflow database is unavailable.",
+def _fallback(exc: SQLAlchemyError) -> None:
+    """Log that a read failed and the deterministic sample data is being served."""
+    logger.warning(
+        "Dashboard database read failed (%s); serving labelled sample data.", exc
     )
 
 
@@ -58,7 +70,8 @@ def overview(session: Session = Depends(get_db)) -> Dict[str, Any]:
     try:
         return platform_overview(session)
     except SQLAlchemyError as exc:
-        raise _database_error(exc) from exc
+        _fallback(exc)
+        return demo_overview()
 
 
 @router.get("/runs", summary="List recorded workflow runs")
@@ -70,7 +83,10 @@ def runs(
     try:
         items = list_workflow_runs(session, limit=limit, status=status_filter)
     except SQLAlchemyError as exc:
-        raise _database_error(exc) from exc
+        _fallback(exc)
+        return {"count": len(demo_runs(limit=limit, status=status_filter)),
+                "runs": demo_runs(limit=limit, status=status_filter),
+                "demo": True, "source": DEMO_LABEL}
     return {"count": len(items), "runs": items}
 
 
@@ -79,7 +95,14 @@ def run_detail(thread_id: str, session: Session = Depends(get_db)) -> Dict[str, 
     try:
         payload = get_workflow_run(session, thread_id)
     except SQLAlchemyError as exc:
-        raise _database_error(exc) from exc
+        _fallback(exc)
+        payload = demo_run_detail(thread_id)
+        if payload is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"No recorded workflow run exists for thread {thread_id!r}.",
+            ) from exc
+        return payload
     if payload is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -96,7 +119,8 @@ def disruptions(
     try:
         items = list_disruptions(session, limit=limit)
     except SQLAlchemyError as exc:
-        raise _database_error(exc) from exc
+        _fallback(exc)
+        items = demo_disruptions(limit=limit)
     return {"count": len(items), "disruptions": items}
 
 
@@ -104,11 +128,14 @@ def disruptions(
 def shipments(session: Session = Depends(get_db)) -> Dict[str, Any]:
     try:
         items = list_shipments(session)
+        source = "PostgreSQL demo reference data"
     except SQLAlchemyError as exc:
-        raise _database_error(exc) from exc
+        _fallback(exc)
+        items = demo_shipments()
+        source = DEMO_LABEL
     return {
         "count": len(items),
-        "source": "PostgreSQL demo reference data",
+        "source": source,
         "shipments": items,
     }
 

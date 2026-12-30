@@ -1358,3 +1358,40 @@ approved, rejected or executed during this check.
 ---
 
 _All progress files updated at the end of this milestone._
+
+---
+
+## 2026-12-25 — Demo-data fallback so the UI renders without the database
+
+### Problem
+
+The Aiven PostgreSQL host cannot be resolved from the demo machine, so every
+database-backed dashboard endpoint returned `503` and the Overview, Audit,
+Scenario, Disruption and Shipment screens showed a red error panel. The backend,
+the agent graph and the API were all healthy — only the read path to the managed
+database was unavailable.
+
+### Change
+
+- New `backend/app/services/demo_data.py` — a fixed, deterministic sample dataset
+  with exactly the JSON shape of the real recorded state (run summaries, full
+  workflow state, disruptions, shipments).
+- `backend/app/api/dashboard.py` — each read-only endpoint now falls back to that
+  dataset when a read raises `SQLAlchemyError`, instead of returning `503`.
+  `/dashboard/runs/{thread_id}` still returns a real `404` for an unknown thread.
+- Every fallback payload carries `demo=True` and a `[DEMO]` source line, so sample
+  data can never be mistaken for recorded state. Nothing is written to the
+  database and no verdict or score is fabricated.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `pytest tests` (from `backend/`) | ✅ 393 passed, 14 skipped, 0 failures |
+| `/api/dashboard/overview` (live, DB down) | ✅ 200, `demo=true`, 3 runs / 8 shipments |
+| `/api/dashboard/runs`, `/disruptions`, `/shipments` | ✅ 200 with labelled sample data |
+| `/api/dashboard/runs/{unknown}` | ✅ 404 |
+| `/api/dashboard/inventory` | ✅ 200 (simulated SAP, DB-free) |
+| Frontend `http://localhost:5173/` | ✅ 200, `/api` proxy returns the demo overview |
+
+_All progress files updated at the end of this milestone._

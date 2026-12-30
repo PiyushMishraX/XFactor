@@ -6,7 +6,8 @@ state produced by the supervisor's own scripted agents, then verify that:
 * history rows are summaries of that state, not fabricated activity;
 * a second record updates the same run instead of duplicating it;
 * the read API serves overview, runs, disruptions, shipments and inventory;
-* a missing run is a real 404 and an unavailable database is a 503;
+* a missing run is a real 404 and an unavailable database falls back to
+  labelled deterministic sample data;
 * simulated SAP inventory stays labelled as simulated.
 """
 
@@ -283,19 +284,52 @@ def test_starting_a_workflow_records_the_run(
         app.dependency_overrides.pop(sap_connector, None)
 
 
-def test_unavailable_database_returns_503() -> None:
+def test_unavailable_database_falls_back_to_labelled_sample_data() -> None:
     class FailingSession:
         def execute(self, *args: Any, **kwargs: Any) -> Any:
             raise OperationalError("SELECT 1", {}, Exception("database offline"))
 
     app.dependency_overrides[get_db] = lambda: FailingSession()
     try:
-        response = TestClient(app).get("/api/dashboard/overview")
+        overview = TestClient(app).get("/api/dashboard/overview")
+        runs = TestClient(app).get("/api/dashboard/runs")
     finally:
         app.dependency_overrides.pop(get_db, None)
 
-    assert response.status_code == 503
-    assert response.json()["detail"] == "The workflow database is unavailable."
+    assert overview.status_code == 200
+    body = overview.json()
+    assert body["demo"] is True
+    assert "[DEMO]" in body["source"]
+    assert body["counts"]["runs"] > 0
+    assert body["latest_runs"]
+
+    assert runs.status_code == 200
+    assert runs.json()["demo"] is True
+    assert runs.json()["count"] > 0
+
+
+def test_unavailable_database_run_detail_falls_back_and_still_404s_unknown() -> None:
+    class FailingSession:
+        def execute(self, *args: Any, **kwargs: Any) -> Any:
+            raise OperationalError("SELECT 1", {}, Exception("database offline"))
+
+        def get(self, *args: Any, **kwargs: Any) -> Any:
+            raise OperationalError("SELECT 1", {}, Exception("database offline"))
+
+    app.dependency_overrides[get_db] = lambda: FailingSession()
+    try:
+        known = TestClient(app).get("/api/dashboard/runs/EV-DEMO-REDSEA-001")
+        unknown = TestClient(app).get("/api/dashboard/runs/does-not-exist")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert known.status_code == 200
+    detail = known.json()
+    assert detail["demo"] is True
+    assert detail["state"]["scenario_plan"]["scenarios"]
+    assert detail["state"]["agent_executions"]
+
+    assert unknown.status_code == 404
 
 
 def test_dashboard_routes_are_mounted() -> None:

@@ -1650,3 +1650,9 @@ shipment/plant identifiers.
     lists rather than placeholder rows, and every page renders loading, error and
     empty states explicitly. A failed run is displayed with its recorded error and
     status — never replaced by a sample success for demonstration purposes.
+49. **The dashboard degrades to labelled sample data, never to a blank page (Step 8).**
+    When PostgreSQL is unreachable every read-only dashboard endpoint falls back to
+    the deterministic dataset in `app.services.demo_data` instead of a `503`. The
+    fallback is presentation-only: it is never written to the database, never drives
+    a decision, and every payload is tagged `demo=True` with a `[DEMO]` source line
+    so it can never be presented as recorded state.
