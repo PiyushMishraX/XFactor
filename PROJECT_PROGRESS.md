@@ -3,7 +3,7 @@
 > Update this file immediately after **every** meaningful implementation milestone.
 > Never rely on conversation history to remember completed work.
 
-_Last updated: 2026-11-25 (one-click Start with single-flight admission)_
+_Last updated: 2026-12-30 (frontend loading flicker fix & smoother load animations)_
 
 ---
 
@@ -1656,3 +1656,9 @@ shipment/plant identifiers.
     fallback is presentation-only: it is never written to the database, never drives
     a decision, and every payload is tagged `demo=True` with a `[DEMO]` source line
     so it can never be presented as recorded state.
+50. **Loading states never fight the rendered content (Step 8 polish).** A page only
+    shows its skeleton on the **first** load; refreshes and polls keep the existing
+    payload on screen (`useAsyncData`) and the shell health chip keeps its last known
+    state (`useHealthCheck`). Concurrent loads for the same inputs are de-duplicated,
+    so StrictMode's double-invoked effects fetch once. This is presentation-only —
+    no API shape, data value, or deterministic result is affected.

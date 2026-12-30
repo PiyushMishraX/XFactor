@@ -2797,6 +2797,7 @@ a {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
@@ -3161,10 +3162,46 @@ body {
   }
 }
 
+/* Gentle rise-in so the placeholder never pops onto the screen */
+@keyframes skeletonRise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .skeleton-page {
   display: flex;
   flex-direction: column;
   gap: 18px;
+  animation: skeletonRise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.skeleton-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skeleton-bar {
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.skeleton-bar--title {
+  width: 220px;
+  max-width: 60%;
+  height: 20px;
+}
+
+.skeleton-bar--sub {
+  width: 320px;
+  max-width: 80%;
 }
 
 .skeleton-kpis {
@@ -3203,13 +3240,51 @@ body {
 
 .skeleton-shimmer {
   background: linear-gradient(
-    90deg,
-    var(--surface) 25%,
-    var(--border) 50%,
-    var(--surface) 75%
+    100deg,
+    var(--surface) 30%,
+    color-mix(in srgb, var(--border-strong) 55%, var(--surface)) 50%,
+    var(--surface) 70%
   );
   background-size: 200% 100%;
-  animation: shimmer 1.4s ease-in-out infinite;
+  animation: shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: background-position;
+}
+
+/* Stagger the sweep so the load reads as one continuous pass, top to bottom */
+.skeleton-header .skeleton-shimmer:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.skeleton-kpis .skeleton-card:nth-child(1) {
+  animation-delay: 0.16s;
+}
+
+.skeleton-kpis .skeleton-card:nth-child(2) {
+  animation-delay: 0.24s;
+}
+
+.skeleton-kpis .skeleton-card:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+.skeleton-kpis .skeleton-card:nth-child(4) {
+  animation-delay: 0.4s;
+}
+
+.skeleton-panel {
+  animation-delay: 0.48s;
+}
+
+.skeleton-rows .skeleton-line:nth-child(1) {
+  animation-delay: 0.56s;
+}
+
+.skeleton-rows .skeleton-line:nth-child(2) {
+  animation-delay: 0.64s;
+}
+
+.skeleton-rows .skeleton-line:nth-child(3) {
+  animation-delay: 0.72s;
 }
 
 .sr-only {

@@ -1,11 +1,14 @@
 export function LoadingState({ label = 'Loading recorded data…' }) {
   return (
     <div className="skeleton-page" role="status" aria-label={label}>
+      <div className="skeleton-header">
+        <div className="skeleton-bar skeleton-bar--title skeleton-shimmer" />
+        <div className="skeleton-bar skeleton-bar--sub skeleton-shimmer" />
+      </div>
       <div className="skeleton-kpis">
-        <div className="skeleton-card skeleton-shimmer" />
-        <div className="skeleton-card skeleton-shimmer" />
-        <div className="skeleton-card skeleton-shimmer" />
-        <div className="skeleton-card skeleton-shimmer" />
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="skeleton-card skeleton-shimmer" />
+        ))}
       </div>
       <div className="skeleton-panel skeleton-shimmer" />
       <div className="skeleton-rows">

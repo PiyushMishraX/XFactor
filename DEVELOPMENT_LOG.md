@@ -1395,3 +1395,40 @@ database was unavailable.
 | Frontend `http://localhost:5173/` | ✅ 200, `/api` proxy returns the demo overview |
 
 _All progress files updated at the end of this milestone._
+
+---
+
+## 2026-12-30 — Session: Frontend loading flicker fix & smoother load animations
+
+### Problem
+
+Pages flashed a skeleton on every reload/poll: `useAsyncData` reset `status` to
+`loading` (and `useHealthCheck` reset `data` to `null`) on each refresh, so the
+page-level skeleton swapped in and out against already-rendered content. React
+StrictMode's double-invoked effects also fired each fetch twice in dev.
+
+### Change
+
+- `frontend/src/hooks/useAsyncData.js` — once a payload exists, a refresh keeps
+  the previous data on screen (status stays `success`) instead of reverting to
+  `loading`, so the skeleton never flashes again. Concurrent loads for the same
+  deps are de-duplicated (StrictMode fetches once); a run-id guard drops stale
+  responses when deps change.
+- `frontend/src/hooks/useHealthCheck.js` — keeps the last known connectivity
+  state instead of nulling it, so the shell health chip no longer flickers back
+  to "Checking backend…"; in-flight probes are de-duplicated.
+- `frontend/src/components/StatePanel.jsx` — richer skeleton (title/sub header
+  bars, four KPI cards).
+- `frontend/src/index.css` — skeleton rise-in entrance, calmer diagonal shimmer
+  gradient, a top-to-bottom staggered shimmer sweep, and `animation-delay: 0` in
+  the `prefers-reduced-motion` block so delays never leave placeholders frozen.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `npm run lint` (from `frontend/`) | ✅ 0 errors (4 pre-existing warnings) |
+| `npm run build` (from `frontend/`) | ✅ built, 65 modules, no errors |
+| `npm run dev` | ✅ ready on `http://localhost:5174/` |
+
+_Presentation-only change: no API, data, or deterministic logic was touched._
